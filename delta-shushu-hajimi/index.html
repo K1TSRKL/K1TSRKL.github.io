@@ -1,0 +1,312 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>三角洲鼠鼠曼波哈基米加密解密器</title>
+<meta name="description" content="把任意文字加密成三角洲、鼠鼠、曼波、哈基米组成的密文，也可以把密文解密回原文。全部在浏览器本地运行。">
+<style>
+  :root{
+    --bg:#0d1117; --panel:#161b22; --panel2:#1c2330; --line:#30363d;
+    --text:#e6edf3; --muted:#9aa7b4; --accent:#f0a832; --accent2:#3fb950;
+    --danger:#f85149; --radius:14px;
+  }
+  *{box-sizing:border-box}
+  body{margin:0;background:var(--bg);color:var(--text);font-family:system-ui,-apple-system,"Segoe UI","PingFang SC","Microsoft YaHei",sans-serif;line-height:1.6}
+  .wrap{max-width:920px;margin:0 auto;padding:28px 16px 60px}
+  header{text-align:center;margin-bottom:22px}
+  h1{font-size:clamp(24px,5vw,38px);margin:0 0 8px;line-height:1.3}
+  h1 .a{color:var(--accent)} h1 .b{color:var(--accent2)}
+  .sub{color:var(--muted);margin:0}
+  .tokens{display:flex;gap:8px;justify-content:center;flex-wrap:wrap;margin-top:14px}
+  .tokens span{background:var(--panel2);border:1px solid var(--line);border-radius:999px;padding:4px 14px;font-size:14px}
+  .tokens b{color:var(--accent);margin-right:6px}
+  .panel{background:var(--panel);border:1px solid var(--line);border-radius:var(--radius);padding:18px;margin-bottom:16px}
+  label{display:block;font-weight:600;margin:0 0 8px}
+  textarea{width:100%;min-height:130px;resize:vertical;background:var(--bg);color:var(--text);border:1px solid var(--line);border-radius:10px;padding:12px;font-size:16px;line-height:1.7}
+  textarea:focus,input:focus{outline:2px solid var(--accent);outline-offset:1px}
+  input[type=password],input[type=text]{width:100%;background:var(--bg);color:var(--text);border:1px solid var(--line);border-radius:10px;padding:10px 12px;font-size:16px}
+  .row{display:flex;gap:10px;flex-wrap:wrap;align-items:center}
+  .row>*{flex:1}
+  .btns{display:flex;gap:10px;flex-wrap:wrap;margin:14px 0 4px}
+  button{cursor:pointer;border:1px solid var(--line);background:var(--panel2);color:var(--text);border-radius:10px;padding:11px 20px;font-size:16px;font-weight:600}
+  button:hover{filter:brightness(1.15)}
+  button.primary{background:var(--accent);color:#1a1200;border-color:var(--accent)}
+  button.green{background:var(--accent2);color:#04150a;border-color:var(--accent2)}
+  button:disabled{opacity:.55;cursor:wait}
+  .hint{color:var(--muted);font-size:14px;margin:8px 0 0}
+  .msg{display:none;border-radius:10px;padding:10px 14px;margin-top:12px;font-size:15px}
+  .msg.ok{display:block;background:rgba(63,185,80,.14);border:1px solid var(--accent2)}
+  .msg.err{display:block;background:rgba(248,81,73,.13);border:1px solid var(--danger)}
+  .stats{color:var(--muted);font-size:14px;margin-top:10px}
+  .check{display:flex;gap:8px;align-items:center;font-weight:400;margin:10px 0 0}
+  .check input{width:18px;height:18px}
+  details{color:var(--muted);font-size:15px}
+  summary{cursor:pointer;color:var(--text);font-weight:600}
+  code{background:var(--panel2);border:1px solid var(--line);border-radius:6px;padding:1px 6px;font-size:14px}
+  a{color:var(--accent)}
+  footer{text-align:center;color:var(--muted);font-size:14px;margin-top:24px}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <h1>三角洲<span class="a">鼠鼠</span><span class="b">曼波</span>哈基米<br>加密解密器</h1>
+    <p class="sub">把任意文字变成一串三角洲、鼠鼠、曼波、哈基米，也可以把密文变回原文。全部在你的浏览器里运行，文字不会上传到任何服务器。</p>
+    <div class="tokens">
+      <span><b>0</b>三角洲</span><span><b>1</b>鼠鼠</span><span><b>2</b>曼波</span><span><b>3</b>哈基米</span>
+    </div>
+  </header>
+
+  <div class="panel">
+    <label for="plain">原文（加密时填这里）</label>
+    <textarea id="plain" placeholder="例如：今晚八点，零号大坝集合，鼠鼠带你摸金。"></textarea>
+    <div class="btns">
+      <button class="primary" id="encBtn">加密成哈基米密文 ↓</button>
+      <button id="exampleBtn">填个示例</button>
+      <button id="clearBtn">清空</button>
+    </div>
+    <label for="pwd" style="margin-top:14px">密码（可选）</label>
+    <div class="row">
+      <input type="password" id="pwd" placeholder="留空就是趣味模式；填了密码就是真正的加密" autocomplete="off">
+      <button id="pwdToggle" style="flex:0 0 auto">显示密码</button>
+    </div>
+    <p class="hint">不填密码时用的是趣味编码：任何人拿到密文、用这个页面都能解出来，只适合好玩。填了密码时会用 AES-GCM 真正加密，没有密码解不出来；密码忘了就再也解不开了，请自己记好。</p>
+    <label class="check"><input type="checkbox" id="grouped" checked> 密文每 4 个词空一格，方便看（解密时空格和标点都会被自动忽略）</label>
+  </div>
+
+  <div class="panel">
+    <label for="cipher">密文（解密时把密文贴到这里）</label>
+    <textarea id="cipher" placeholder="例如：三角洲鼠鼠曼波哈基米 哈基米曼波鼠鼠三角洲 ……"></textarea>
+    <div class="btns">
+      <button class="green" id="decBtn">解密回原文 ↑</button>
+      <button id="copyBtn">复制密文</button>
+      <button id="swapBtn">把密文当原文再加密一层</button>
+    </div>
+    <div class="msg" id="msg"></div>
+    <div class="stats" id="stats"></div>
+  </div>
+
+  <div class="panel">
+    <details>
+      <summary>这是怎么算的？</summary>
+      <p>四个词正好对应四进制里的 0、1、2、3：<code>三角洲=0</code>、<code>鼠鼠=1</code>、<code>曼波=2</code>、<code>哈基米=3</code>。原文先按 UTF-8 变成字节，每个字节拆成 4 个四进制数字，再换成对应的词，所以中文、英文、数字、符号、表情符号和换行都能原样还原。</p>
+      <p>每段密文开头固定是「三角洲鼠鼠曼波哈基米」，这是给解密器认的标记。后面跟着一个模式字节：趣味模式直接带原文和一位校验码；密码模式带的是用你的密码经 PBKDF2（SHA-256，150000 次）派生密钥、再用 AES-GCM 加密后的结果。</p>
+      <p>解密时会从你贴进来的文字里依次找出这四个词，其余的空格、标点和废话都会被忽略，所以密文被转发时多加了几个空格也没关系；但词本身被改掉、删掉或换了顺序，就会解不出来或者校验失败。</p>
+    </details>
+  </div>
+
+  <footer><a href="../">回到 k1tsrkl.github.io 首页</a></footer>
+</div>
+
+<script>
+"use strict";
+const TOKENS = ["三角洲", "鼠鼠", "曼波", "哈基米"];
+const MAGIC = [0, 1, 2, 3];
+const $ = id => document.getElementById(id);
+
+function crc8(bytes) {
+  let crc = 0;
+  for (const b of bytes) {
+    crc ^= b;
+    for (let i = 0; i < 8; i++) crc = (crc & 0x80) ? ((crc << 1) ^ 0x07) & 0xff : (crc << 1) & 0xff;
+  }
+  return crc;
+}
+
+function bytesToTokens(bytes) {
+  const out = [];
+  for (const b of bytes) {
+    out.push((b >> 6) & 3, (b >> 4) & 3, (b >> 2) & 3, b & 3);
+  }
+  return out;
+}
+
+function tokensToBytes(tokens) {
+  if (tokens.length % 4 !== 0) throw new Error("密文长度不对：词的个数不是 4 的倍数，应该是漏了或者多了一个词。");
+  const bytes = new Uint8Array(tokens.length / 4);
+  for (let i = 0; i < bytes.length; i++) {
+    bytes[i] = (tokens[i * 4] << 6) | (tokens[i * 4 + 1] << 4) | (tokens[i * 4 + 2] << 2) | tokens[i * 4 + 3];
+  }
+  return bytes;
+}
+
+function parseTokens(text) {
+  const tokens = [];
+  let i = 0;
+  while (i < text.length) {
+    let matched = false;
+    for (let v = 0; v < TOKENS.length; v++) {
+      if (text.startsWith(TOKENS[v], i)) {
+        tokens.push(v);
+        i += TOKENS[v].length;
+        matched = true;
+        break;
+      }
+    }
+    if (!matched) i++;
+  }
+  return tokens;
+}
+
+function renderTokens(tokens) {
+  const words = tokens.map(v => TOKENS[v]);
+  if (!$("grouped").checked) return words.join("");
+  const groups = [];
+  for (let i = 0; i < words.length; i += 4) groups.push(words.slice(i, i + 4).join(""));
+  return groups.join(" ");
+}
+
+async function deriveKey(password, salt) {
+  const material = await crypto.subtle.importKey("raw", new TextEncoder().encode(password), "PBKDF2", false, ["deriveKey"]);
+  return crypto.subtle.deriveKey(
+    { name: "PBKDF2", salt, iterations: 150000, hash: "SHA-256" },
+    material,
+    { name: "AES-GCM", length: 256 },
+    false,
+    ["encrypt", "decrypt"]
+  );
+}
+
+async function encryptText(plain, password) {
+  const data = new TextEncoder().encode(plain);
+  let payload;
+  if (password) {
+    const salt = crypto.getRandomValues(new Uint8Array(16));
+    const iv = crypto.getRandomValues(new Uint8Array(12));
+    const key = await deriveKey(password, salt);
+    const ct = new Uint8Array(await crypto.subtle.encrypt({ name: "AES-GCM", iv }, key, data));
+    payload = new Uint8Array(1 + salt.length + iv.length + ct.length);
+    payload[0] = 2;
+    payload.set(salt, 1);
+    payload.set(iv, 1 + salt.length);
+    payload.set(ct, 1 + salt.length + iv.length);
+  } else {
+    payload = new Uint8Array(1 + data.length + 1);
+    payload[0] = 1;
+    payload.set(data, 1);
+    payload[payload.length - 1] = crc8(data);
+  }
+  return MAGIC.concat(bytesToTokens(payload));
+}
+
+async function decryptTokens(tokens, password) {
+  if (tokens.length >= 4 && MAGIC.every((v, i) => tokens[i] === v)) tokens = tokens.slice(4);
+  if (!tokens.length) throw new Error("没有找到密文：贴进来的文字里一个「三角洲、鼠鼠、曼波、哈基米」都没有。");
+  const payload = tokensToBytes(tokens);
+  const mode = payload[0];
+  if (mode === 1) {
+    const data = payload.slice(1, payload.length - 1);
+    if (payload.length < 2 || crc8(data) !== payload[payload.length - 1]) {
+      throw new Error("校验没通过：密文应该是有词被改掉、删掉或者顺序乱了。");
+    }
+    return { text: new TextDecoder("utf-8", { fatal: true }).decode(data), mode: "趣味模式" };
+  }
+  if (mode === 2) {
+    if (!password) throw new Error("这段密文是用密码加密的，请先在上面的密码框里填上加密时用的密码，再点解密。");
+    if (payload.length < 1 + 16 + 12 + 16) throw new Error("密文太短，不像是完整的密码模式密文。");
+    const salt = payload.slice(1, 17);
+    const iv = payload.slice(17, 29);
+    const ct = payload.slice(29);
+    const key = await deriveKey(password, salt);
+    let data;
+    try {
+      data = await crypto.subtle.decrypt({ name: "AES-GCM", iv }, key, ct);
+    } catch (e) {
+      throw new Error("解密失败：密码不对，或者密文有词被改动过。");
+    }
+    return { text: new TextDecoder("utf-8", { fatal: true }).decode(data), mode: "密码模式" };
+  }
+  throw new Error("认不出这段密文的模式，它可能不是用这个页面加密的，或者开头被改动过。");
+}
+
+function showMsg(text, ok) {
+  const m = $("msg");
+  m.textContent = text;
+  m.className = "msg " + (ok ? "ok" : "err");
+}
+
+function updateStats() {
+  const plain = $("plain").value;
+  const tokens = parseTokens($("cipher").value);
+  const parts = [];
+  if (plain) parts.push("原文 " + [...plain].length + " 个字符");
+  if (tokens.length) parts.push("密文 " + tokens.length + " 个词（约 " + Math.floor(tokens.length / 4) + " 字节）");
+  $("stats").textContent = parts.join(" · ");
+}
+
+async function busy(btn, fn) {
+  btn.disabled = true;
+  try { await fn(); } finally { btn.disabled = false; }
+}
+
+$("encBtn").addEventListener("click", () => busy($("encBtn"), async () => {
+  const plain = $("plain").value;
+  if (!plain) { showMsg("请先在原文框里写点东西，再点加密。", false); return; }
+  const password = $("pwd").value;
+  const tokens = await encryptText(plain, password);
+  $("cipher").value = renderTokens(tokens);
+  showMsg(password ? "加密好了，这是密码模式的密文，没有密码解不出来。" : "加密好了，这是趣味模式的密文，复制发给朋友，用这个页面就能解开。", true);
+  updateStats();
+}));
+
+$("decBtn").addEventListener("click", () => busy($("decBtn"), async () => {
+  try {
+    const result = await decryptTokens(parseTokens($("cipher").value), $("pwd").value);
+    $("plain").value = result.text;
+    showMsg("解密成功（" + result.mode + "），原文已经填回上面的框里。", true);
+  } catch (e) {
+    showMsg(e.message || "解密失败。", false);
+  }
+  updateStats();
+}));
+
+$("copyBtn").addEventListener("click", async () => {
+  const text = $("cipher").value;
+  if (!text) { showMsg("密文框是空的，没有东西可以复制。", false); return; }
+  try {
+    await navigator.clipboard.writeText(text);
+    showMsg("密文已经复制好了。", true);
+  } catch (e) {
+    $("cipher").select();
+    showMsg("浏览器没有允许自动复制，已经帮你把密文选中了，按复制键就行。", false);
+  }
+});
+
+$("swapBtn").addEventListener("click", () => {
+  if (!$("cipher").value) { showMsg("密文框是空的，先加密一段或者贴一段密文进来。", false); return; }
+  $("plain").value = $("cipher").value;
+  $("cipher").value = "";
+  showMsg("已经把密文挪到原文框，再点一次加密就会套上第二层。", true);
+  updateStats();
+});
+
+$("exampleBtn").addEventListener("click", () => {
+  $("plain").value = "今晚八点，零号大坝集合。鼠鼠走左边摸金，曼波负责架枪，哈基米负责唱歌助兴，撤离点见！";
+  updateStats();
+});
+
+$("clearBtn").addEventListener("click", () => {
+  $("plain").value = "";
+  $("cipher").value = "";
+  $("msg").className = "msg";
+  updateStats();
+});
+
+$("pwdToggle").addEventListener("click", () => {
+  const p = $("pwd");
+  p.type = p.type === "password" ? "text" : "password";
+  $("pwdToggle").textContent = p.type === "password" ? "显示密码" : "隐藏密码";
+});
+
+$("grouped").addEventListener("change", () => {
+  const tokens = parseTokens($("cipher").value);
+  if (tokens.length) $("cipher").value = renderTokens(tokens);
+});
+
+$("plain").addEventListener("input", updateStats);
+$("cipher").addEventListener("input", updateStats);
+updateStats();
+</script>
+</body>
+</html>
