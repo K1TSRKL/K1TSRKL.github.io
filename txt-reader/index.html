@@ -1,0 +1,260 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>极简 txt 小说阅读器</title>
+<meta name="description" content="打开本地 txt 小说文件阅读，自动在浏览器本地记住读到哪里，下次打开自动回到上次的位置。文件不会上传到任何服务器。">
+<style>
+  :root{--bg:#f7f3ea;--panel:#fffdf7;--text:#2b2620;--muted:#8a7f6d;--line:#e3dac7;--accent:#b7791f}
+  *{box-sizing:border-box}
+  body{margin:0;background:var(--bg);color:var(--text);font-family:"Noto Serif SC","Songti SC","SimSun",serif}
+  header{position:sticky;top:0;background:var(--panel);border-bottom:1px solid var(--line);padding:10px 16px;display:flex;gap:10px;align-items:center;flex-wrap:wrap;z-index:10}
+  header .title{font-size:17px;font-weight:700;margin-right:4px}
+  header .book{color:var(--muted);font-size:14px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;max-width:38vw}
+  header .spacer{flex:1}
+  header .progress{color:var(--muted);font-size:14px;min-width:64px;text-align:right}
+  button{cursor:pointer;border:1px solid var(--line);background:var(--panel);color:var(--text);border-radius:8px;padding:7px 14px;font-size:15px;font-family:inherit}
+  button:hover{border-color:var(--accent);color:var(--accent)}
+  button.primary{background:var(--accent);border-color:var(--accent);color:#fff}
+  button.primary:hover{color:#fff;filter:brightness(1.08)}
+  main{max-width:760px;margin:0 auto;padding:28px 20px 40vh}
+  #empty{text-align:center;color:var(--muted);padding:80px 16px;font-size:17px;line-height:2}
+  #empty .big{font-size:22px;color:var(--text);font-weight:700}
+  #content{font-size:19px;line-height:1.95;word-break:break-word}
+  #content p{margin:0 0 .9em;text-indent:2em}
+  #content p.no-indent{text-indent:0}
+  #msg{display:none;max-width:760px;margin:14px auto 0;padding:10px 14px;border-radius:8px;font-size:15px}
+  #msg.ok{display:block;background:#eef6e9;border:1px solid #9db98a}
+  #msg.err{display:block;background:#fbeae8;border:1px solid #d99a94}
+  footer{text-align:center;color:var(--muted);font-size:14px;padding:0 16px 40px}
+  footer a{color:var(--accent)}
+  body.dragging{outline:3px dashed var(--accent);outline-offset:-8px}
+</style>
+</head>
+<body>
+<header>
+  <span class="title">txt 阅读器</span>
+  <span class="book" id="bookName">还没有打开文件</span>
+  <span class="spacer"></span>
+  <button class="primary" id="openBtn">打开 txt 文件</button>
+  <button id="clearBtn">清除本地记录</button>
+  <span class="progress" id="progress"></span>
+</header>
+<input type="file" id="fileInput" accept=".txt,text/plain" hidden>
+<div id="msg"></div>
+<main>
+  <div id="empty">
+    <div class="big">打开一个 txt 小说文件就能开始看</div>
+    <div>点上面的「打开 txt 文件」，或者把 txt 文件拖到这个页面里。<br>
+    你读到哪里，浏览器会自动记在本地，下次打开这个页面会自动回到上次的位置。<br>
+    文件只在你自己的浏览器里，不会上传到任何服务器。</div>
+  </div>
+  <article id="content"></article>
+</main>
+<footer><a href="../">回到 k1tsrkl.github.io 首页</a></footer>
+
+<script>
+"use strict";
+const $ = id => document.getElementById(id);
+const contentEl = $("content"), emptyEl = $("empty"), msgEl = $("msg");
+const bookNameEl = $("bookName"), progressEl = $("progress");
+
+let current = null; // {id, name, text, para, ratio}
+let paras = [];     // paragraph elements
+let saveTimer = 0;
+let restoring = false;
+
+function showMsg(text, ok) {
+  msgEl.textContent = text;
+  msgEl.className = ok ? "ok" : "err";
+  if (ok) setTimeout(() => { msgEl.className = ""; msgEl.style.display = "none"; }, 4000);
+  msgEl.style.display = "block";
+}
+
+/* ---------- 本地存储：用 IndexedDB 存书的全文和读到的位置 ---------- */
+function openDb() {
+  return new Promise((resolve, reject) => {
+    const req = indexedDB.open("txt-reader", 1);
+    req.onupgradeneeded = () => req.result.createObjectStore("books", { keyPath: "id" });
+    req.onsuccess = () => resolve(req.result);
+    req.onerror = () => reject(req.error);
+  });
+}
+async function dbPut(book) {
+  const db = await openDb();
+  return new Promise((resolve, reject) => {
+    const tx = db.transaction("books", "readwrite");
+    tx.objectStore("books").put(book);
+    tx.oncomplete = resolve; tx.onerror = () => reject(tx.error);
+  });
+}
+async function dbGetAll() {
+  const db = await openDb();
+  return new Promise((resolve, reject) => {
+    const req = db.transaction("books", "readonly").objectStore("books").getAll();
+    req.onsuccess = () => resolve(req.result || []);
+    req.onerror = () => reject(req.error);
+  });
+}
+async function dbClear() {
+  const db = await openDb();
+  return new Promise((resolve, reject) => {
+    const tx = db.transaction("books", "readwrite");
+    tx.objectStore("books").clear();
+    tx.oncomplete = resolve; tx.onerror = () => reject(tx.error);
+  });
+}
+
+/* ---------- 解码：先按 UTF-8 试，失败再按 GB18030（很多中文 txt 是这个编码） ---------- */
+function decodeText(buffer) {
+  try {
+    return new TextDecoder("utf-8", { fatal: true }).decode(buffer);
+  } catch (e) {
+    return new TextDecoder("gb18030").decode(buffer);
+  }
+}
+
+/* ---------- 渲染与位置 ---------- */
+function render(book) {
+  current = book;
+  bookNameEl.textContent = book.name;
+  emptyEl.style.display = "none";
+  contentEl.innerHTML = "";
+  paras = [];
+  const lines = book.text.replace(/\r\n?/g, "\n").split("\n");
+  const frag = document.createDocumentFragment();
+  lines.forEach((line, i) => {
+    const p = document.createElement("p");
+    p.dataset.i = i;
+    const t = line.trim();
+    if (!t) { p.innerHTML = "&nbsp;"; p.className = "no-indent"; }
+    else {
+      p.textContent = t;
+      if (t.length <= 40 && !/[。！？…]$/.test(t)) p.className = "no-indent"; // 章节标题这类短行不缩进
+    }
+    frag.appendChild(p);
+    paras.push(p);
+  });
+  contentEl.appendChild(frag);
+}
+
+function currentParaIndex() {
+  // 找到当前屏幕顶部附近的那一段，用段落序号记位置，窗口大小变了也能回到同一段
+  const top = window.scrollY + 80;
+  let lo = 0, hi = paras.length - 1, ans = 0;
+  while (lo <= hi) {
+    const mid = (lo + hi) >> 1;
+    if (paras[mid].offsetTop <= top) { ans = mid; lo = mid + 1; } else hi = mid - 1;
+  }
+  return ans;
+}
+
+function scrollRatio() {
+  const max = document.documentElement.scrollHeight - window.innerHeight;
+  return max > 0 ? window.scrollY / max : 0;
+}
+
+function updateProgress() {
+  if (!current) { progressEl.textContent = ""; return; }
+  progressEl.textContent = (scrollRatio() * 100).toFixed(1) + "%";
+}
+
+function savePosition() {
+  if (!current || restoring) return;
+  current.para = currentParaIndex();
+  current.ratio = scrollRatio();
+  current.updated = Date.now();
+  dbPut(current).catch(() => {});
+}
+
+function restorePosition(book) {
+  restoring = true;
+  requestAnimationFrame(() => {
+    const target = paras[Math.min(book.para || 0, paras.length - 1)];
+    if (target && (book.para || 0) > 0) {
+      window.scrollTo(0, target.offsetTop - 70);
+    } else if (book.ratio) {
+      const max = document.documentElement.scrollHeight - window.innerHeight;
+      window.scrollTo(0, max * book.ratio);
+    }
+    updateProgress();
+    setTimeout(() => { restoring = false; }, 300);
+  });
+}
+
+let scrollTicking = false;
+window.addEventListener("scroll", () => {
+  if (scrollTicking) return;
+  scrollTicking = true;
+  requestAnimationFrame(() => {
+    scrollTicking = false;
+    updateProgress();
+    clearTimeout(saveTimer);
+    saveTimer = setTimeout(savePosition, 400); // 停下来 0.4 秒就存一次，不用等关页面
+  });
+}, { passive: true });
+window.addEventListener("beforeunload", savePosition);
+document.addEventListener("visibilitychange", () => { if (document.hidden) savePosition(); });
+
+/* ---------- 打开文件 ---------- */
+async function openFile(file) {
+  if (!file) return;
+  try {
+    const buffer = await file.arrayBuffer();
+    const text = decodeText(buffer);
+    if (!text.trim()) { showMsg("这个文件是空的，没有内容可以读。", false); return; }
+    const id = file.name + "|" + file.size + "|" + file.lastModified;
+    const books = await dbGetAll().catch(() => []);
+    const old = books.find(b => b.id === id);
+    const book = old && old.text === text
+      ? old
+      : { id, name: file.name, text, para: 0, ratio: 0, updated: Date.now() };
+    render(book);
+    await dbPut(book).catch(() => {});
+    restorePosition(book);
+    showMsg(old ? "这本书以前读过，已经回到你上次读到的位置。" : "已经打开，可以开始看了。读到哪里会自动记在本地。", true);
+  } catch (e) {
+    showMsg("打开失败：" + (e.message || "文件读不出来。"), false);
+  }
+}
+
+$("openBtn").addEventListener("click", () => $("fileInput").click());
+$("fileInput").addEventListener("change", e => { openFile(e.target.files[0]); e.target.value = ""; });
+
+$("clearBtn").addEventListener("click", async () => {
+  await dbClear().catch(() => {});
+  current = null; paras = [];
+  contentEl.innerHTML = "";
+  emptyEl.style.display = "";
+  bookNameEl.textContent = "还没有打开文件";
+  progressEl.textContent = "";
+  window.scrollTo(0, 0);
+  showMsg("本地记录已经清除了，保存的书和读到的位置都删掉了。", true);
+});
+
+window.addEventListener("dragover", e => { e.preventDefault(); document.body.classList.add("dragging"); });
+window.addEventListener("dragleave", () => document.body.classList.remove("dragging"));
+window.addEventListener("drop", e => {
+  e.preventDefault();
+  document.body.classList.remove("dragging");
+  openFile(e.dataTransfer.files && e.dataTransfer.files[0]);
+});
+
+/* ---------- 打开页面时：自动恢复最近读的那本和它的位置 ---------- */
+(async () => {
+  try {
+    const books = await dbGetAll();
+    if (!books.length) return;
+    books.sort((a, b) => (b.updated || 0) - (a.updated || 0));
+    const book = books[0];
+    render(book);
+    restorePosition(book);
+    showMsg("已经自动打开你上次读的《" + book.name.replace(/\.txt$/i, "") + "》，并回到了上次读到的位置。", true);
+  } catch (e) {
+    // 本地存储不可用时就当新打开，不打扰阅读
+  }
+})();
+</script>
+</body>
+</html>

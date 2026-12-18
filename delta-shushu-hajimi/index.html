@@ -3,8 +3,8 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>三角洲鼠鼠曼波哈基米加密解密器</title>
-<meta name="description" content="把任意文字加密成三角洲、鼠鼠、曼波、哈基米组成的密文，也可以把密文解密回原文。全部在浏览器本地运行。">
+<title>三角洲鼠鼠加密解密器</title>
+<meta name="description" content="把任意文字加密成三角洲鼠鼠词库组成的密文，也可以把密文解密回原文。全部在浏览器本地运行。">
 <style>
   :root{
     --bg:#0d1117; --panel:#161b22; --panel2:#1c2330; --line:#30363d;
@@ -19,8 +19,8 @@
   h1 .a{color:var(--accent)} h1 .b{color:var(--accent2)}
   .sub{color:var(--muted);margin:0}
   .tokens{display:flex;gap:8px;justify-content:center;flex-wrap:wrap;margin-top:14px}
-  .tokens span{background:var(--panel2);border:1px solid var(--line);border-radius:999px;padding:4px 14px;font-size:14px}
-  .tokens b{color:var(--accent);margin-right:6px}
+  .tokens span{background:var(--panel2);border:1px solid var(--line);border-radius:999px;padding:4px 12px;font-size:14px}
+  .tokens b{color:var(--accent);margin-right:5px;font-weight:600}
   .panel{background:var(--panel);border:1px solid var(--line);border-radius:var(--radius);padding:18px;margin-bottom:16px}
   label{display:block;font-weight:600;margin:0 0 8px}
   textarea{width:100%;min-height:130px;resize:vertical;background:var(--bg);color:var(--text);border:1px solid var(--line);border-radius:10px;padding:12px;font-size:16px;line-height:1.7}
@@ -51,18 +51,16 @@
 <body>
 <div class="wrap">
   <header>
-    <h1>三角洲<span class="a">鼠鼠</span><span class="b">曼波</span>哈基米<br>加密解密器</h1>
-    <p class="sub">把任意文字变成一串三角洲、鼠鼠、曼波、哈基米，也可以把密文变回原文。全部在你的浏览器里运行，文字不会上传到任何服务器。</p>
-    <div class="tokens">
-      <span><b>0</b>三角洲</span><span><b>1</b>鼠鼠</span><span><b>2</b>曼波</span><span><b>3</b>哈基米</span>
-    </div>
+    <h1>三角洲<span class="a">鼠鼠</span>加密解密器</h1>
+    <p class="sub">把任意文字变成一串三角洲鼠鼠词库里的词，也可以把密文变回原文。每段密文开头固定是「三角洲鼠鼠」，这是给解密器认的标识。全部在你的浏览器里运行，文字不会上传到任何服务器。</p>
+    <div class="tokens" id="tokenChips"></div>
   </header>
 
   <div class="panel">
     <label for="plain">原文（加密时填这里）</label>
     <textarea id="plain" placeholder="例如：今晚八点，零号大坝集合，鼠鼠带你摸金。"></textarea>
     <div class="btns">
-      <button class="primary" id="encBtn">加密成哈基米密文 ↓</button>
+      <button class="primary" id="encBtn">加密成鼠鼠密文 ↓</button>
       <button id="exampleBtn">填个示例</button>
       <button id="clearBtn">清空</button>
     </div>
@@ -72,12 +70,12 @@
       <button id="pwdToggle" style="flex:0 0 auto">显示密码</button>
     </div>
     <p class="hint">不填密码时用的是趣味编码：任何人拿到密文、用这个页面都能解出来，只适合好玩。填了密码时会用 AES-GCM 真正加密，没有密码解不出来；密码忘了就再也解不开了，请自己记好。</p>
-    <label class="check"><input type="checkbox" id="grouped" checked> 密文每 4 个词空一格，方便看（解密时空格和标点都会被自动忽略）</label>
+    <label class="check"><input type="checkbox" id="grouped"> 密文每 8 个词空一格，方便看（解密时空格和标点都会被自动忽略）</label>
   </div>
 
   <div class="panel">
     <label for="cipher">密文（解密时把密文贴到这里）</label>
-    <textarea id="cipher" placeholder="例如：三角洲鼠鼠曼波哈基米 哈基米曼波鼠鼠三角洲 ……"></textarea>
+    <textarea id="cipher" placeholder="例如：三角洲鼠鼠大坝监狱哈弗币吃剩饭非洲之星……"></textarea>
     <div class="btns">
       <button class="green" id="decBtn">解密回原文 ↑</button>
       <button id="copyBtn">复制密文</button>
@@ -89,10 +87,11 @@
 
   <div class="panel">
     <details>
-      <summary>这是怎么算的？</summary>
-      <p>四个词正好对应四进制里的 0、1、2、3：<code>三角洲=0</code>、<code>鼠鼠=1</code>、<code>曼波=2</code>、<code>哈基米=3</code>。原文先按 UTF-8 变成字节，每个字节拆成 4 个四进制数字，再换成对应的词，所以中文、英文、数字、符号、表情符号和换行都能原样还原。</p>
-      <p>每段密文开头固定是「三角洲鼠鼠曼波哈基米」，这是给解密器认的标记。后面跟着一个模式字节：趣味模式直接带原文和一位校验码；密码模式带的是用你的密码经 PBKDF2（SHA-256，150000 次）派生密钥、再用 AES-GCM 加密后的结果。</p>
-      <p>解密时会从你贴进来的文字里依次找出这四个词，其余的空格、标点和废话都会被忽略，所以密文被转发时多加了几个空格也没关系；但词本身被改掉、删掉或换了顺序，就会解不出来或者校验失败。</p>
+      <summary>这是怎么算的？词库里有哪些词？</summary>
+      <p>词库一共有 21 个独立的词：三角洲、鼠鼠、大坝、监狱、哈弗币、吃剩饭、非洲之星、机密、航天、哈吉米、漫波、猛攻区、得吃、哈基米、曼波、跑刀、哈哈币、老飞羽、组队、跳一跳、嗨皮牛耶。句子不放进词库，只用这些单独的词。</p>
+      <p>每段密文开头固定是「三角洲鼠鼠」，这是给解密器认的标识。标识后面是正文：原文先按 UTF-8 变成字节，再把整串字节换算成 21 进制，每个 21 进制数字换成词库里的一个词，所以中文、英文、数字、符号、表情符号和换行都能原样还原。词库比以前四个词的时候大得多，密文会短一些，看起来也更像一串鼠鼠黑话。</p>
+      <p>正文里带一个模式标记：趣味模式直接带原文和一位校验码；密码模式带的是用你的密码经 PBKDF2（SHA-256，150000 次）派生密钥、再用 AES-GCM 加密后的结果。</p>
+      <p>解密时会从你贴进来的文字里依次找出词库里的词，其余的空格、标点和废话都会被忽略，所以密文被转发时多加了几个空格也没关系；但词本身被改掉、删掉或换了顺序，就会解不出来或者校验失败。以前四个词版本加密的旧密文，这个页面也能解。</p>
     </details>
   </div>
 
@@ -101,8 +100,12 @@
 
 <script>
 "use strict";
-const TOKENS = ["三角洲", "鼠鼠", "曼波", "哈基米"];
-const MAGIC = [0, 1, 2, 3];
+const WORDS = ["三角洲","鼠鼠","大坝","监狱","哈弗币","吃剩饭","非洲之星","机密","航天","哈吉米","漫波","猛攻区","得吃","哈基米","曼波","跑刀","哈哈币","老飞羽","组队","跳一跳","嗨皮牛耶"];
+const BASE = BigInt(WORDS.length);
+const HEADER = [0, 1]; // 三角洲鼠鼠
+const LEGACY_WORDS = ["三角洲", "鼠鼠", "曼波", "哈基米"];
+const LEGACY_MAGIC = [0, 1, 2, 3];
+const MATCH_ORDER = WORDS.map((w, i) => i).sort((a, b) => WORDS[b].length - WORDS[a].length);
 const $ = id => document.getElementById(id);
 
 function crc8(bytes) {
@@ -114,21 +117,29 @@ function crc8(bytes) {
   return crc;
 }
 
-function bytesToTokens(bytes) {
-  const out = [];
-  for (const b of bytes) {
-    out.push((b >> 6) & 3, (b >> 4) & 3, (b >> 2) & 3, b & 3);
+function bytesToDigits(bytes) {
+  // 前面加一个 0x01 哨兵字节，保证换算回来时长度不丢
+  let n = 1n;
+  for (const b of bytes) n = (n << 8n) | BigInt(b);
+  const digits = [];
+  while (n > 0n) {
+    digits.push(Number(n % BASE));
+    n /= BASE;
   }
-  return out;
+  return digits.reverse();
 }
 
-function tokensToBytes(tokens) {
-  if (tokens.length % 4 !== 0) throw new Error("密文长度不对：词的个数不是 4 的倍数，应该是漏了或者多了一个词。");
-  const bytes = new Uint8Array(tokens.length / 4);
-  for (let i = 0; i < bytes.length; i++) {
-    bytes[i] = (tokens[i * 4] << 6) | (tokens[i * 4 + 1] << 4) | (tokens[i * 4 + 2] << 2) | tokens[i * 4 + 3];
+function digitsToBytes(digits) {
+  let n = 0n;
+  for (const d of digits) n = n * BASE + BigInt(d);
+  const bytes = [];
+  while (n > 0n) {
+    bytes.push(Number(n & 0xffn));
+    n >>= 8n;
   }
-  return bytes;
+  bytes.reverse();
+  if (!bytes.length || bytes[0] !== 1) throw new Error("密文对不上：开头标识后面的内容不完整，或者有词被改动过。");
+  return new Uint8Array(bytes.slice(1));
 }
 
 function parseTokens(text) {
@@ -136,10 +147,10 @@ function parseTokens(text) {
   let i = 0;
   while (i < text.length) {
     let matched = false;
-    for (let v = 0; v < TOKENS.length; v++) {
-      if (text.startsWith(TOKENS[v], i)) {
+    for (const v of MATCH_ORDER) {
+      if (text.startsWith(WORDS[v], i)) {
         tokens.push(v);
-        i += TOKENS[v].length;
+        i += WORDS[v].length;
         matched = true;
         break;
       }
@@ -150,10 +161,10 @@ function parseTokens(text) {
 }
 
 function renderTokens(tokens) {
-  const words = tokens.map(v => TOKENS[v]);
+  const words = tokens.map(v => WORDS[v]);
   if (!$("grouped").checked) return words.join("");
   const groups = [];
-  for (let i = 0; i < words.length; i += 4) groups.push(words.slice(i, i + 4).join(""));
+  for (let i = 0; i < words.length; i += 8) groups.push(words.slice(i, i + 8).join(""));
   return groups.join(" ");
 }
 
@@ -168,32 +179,33 @@ async function deriveKey(password, salt) {
   );
 }
 
-async function encryptText(plain, password) {
+async function buildPayload(plain, password) {
   const data = new TextEncoder().encode(plain);
-  let payload;
   if (password) {
     const salt = crypto.getRandomValues(new Uint8Array(16));
     const iv = crypto.getRandomValues(new Uint8Array(12));
     const key = await deriveKey(password, salt);
     const ct = new Uint8Array(await crypto.subtle.encrypt({ name: "AES-GCM", iv }, key, data));
-    payload = new Uint8Array(1 + salt.length + iv.length + ct.length);
+    const payload = new Uint8Array(1 + salt.length + iv.length + ct.length);
     payload[0] = 2;
     payload.set(salt, 1);
     payload.set(iv, 1 + salt.length);
     payload.set(ct, 1 + salt.length + iv.length);
-  } else {
-    payload = new Uint8Array(1 + data.length + 1);
-    payload[0] = 1;
-    payload.set(data, 1);
-    payload[payload.length - 1] = crc8(data);
+    return payload;
   }
-  return MAGIC.concat(bytesToTokens(payload));
+  const payload = new Uint8Array(1 + data.length + 1);
+  payload[0] = 1;
+  payload.set(data, 1);
+  payload[payload.length - 1] = crc8(data);
+  return payload;
 }
 
-async function decryptTokens(tokens, password) {
-  if (tokens.length >= 4 && MAGIC.every((v, i) => tokens[i] === v)) tokens = tokens.slice(4);
-  if (!tokens.length) throw new Error("没有找到密文：贴进来的文字里一个「三角洲、鼠鼠、曼波、哈基米」都没有。");
-  const payload = tokensToBytes(tokens);
+async function encryptText(plain, password) {
+  const payload = await buildPayload(plain, password);
+  return HEADER.concat(bytesToDigits(payload));
+}
+
+async function decodePayload(payload, password) {
   const mode = payload[0];
   if (mode === 1) {
     const data = payload.slice(1, payload.length - 1);
@@ -220,6 +232,40 @@ async function decryptTokens(tokens, password) {
   throw new Error("认不出这段密文的模式，它可能不是用这个页面加密的，或者开头被改动过。");
 }
 
+async function decryptNew(tokens, password) {
+  if (tokens.length < 3 || tokens[0] !== HEADER[0] || tokens[1] !== HEADER[1]) {
+    throw new Error("这段文字不是以「三角洲鼠鼠」开头的，不像是这个页面加密出来的密文。");
+  }
+  return decodePayload(digitsToBytes(tokens.slice(2)), password);
+}
+
+async function decryptLegacy(tokens, password) {
+  const legacyIdx = tokens.map(v => LEGACY_WORDS.indexOf(WORDS[v]));
+  if (legacyIdx.some(v => v < 0)) throw new Error("不是旧版密文。");
+  let t = legacyIdx;
+  if (t.length >= 4 && LEGACY_MAGIC.every((v, i) => t[i] === v)) t = t.slice(4);
+  if (!t.length || t.length % 4 !== 0) throw new Error("不是旧版密文。");
+  const bytes = new Uint8Array(t.length / 4);
+  for (let i = 0; i < bytes.length; i++) {
+    bytes[i] = (t[i * 4] << 6) | (t[i * 4 + 1] << 4) | (t[i * 4 + 2] << 2) | t[i * 4 + 3];
+  }
+  const result = await decodePayload(bytes, password);
+  return { text: result.text, mode: result.mode + "（旧版四个词的密文）" };
+}
+
+async function decryptTokens(tokens, password) {
+  if (!tokens.length) throw new Error("没有找到密文：贴进来的文字里一个词库里的词都没有。");
+  try {
+    return await decryptNew(tokens, password);
+  } catch (newErr) {
+    try {
+      return await decryptLegacy(tokens, password);
+    } catch (legacyErr) {
+      throw newErr;
+    }
+  }
+}
+
 function showMsg(text, ok) {
   const m = $("msg");
   m.textContent = text;
@@ -231,7 +277,7 @@ function updateStats() {
   const tokens = parseTokens($("cipher").value);
   const parts = [];
   if (plain) parts.push("原文 " + [...plain].length + " 个字符");
-  if (tokens.length) parts.push("密文 " + tokens.length + " 个词（约 " + Math.floor(tokens.length / 4) + " 字节）");
+  if (tokens.length) parts.push("密文 " + tokens.length + " 个词");
   $("stats").textContent = parts.join(" · ");
 }
 
@@ -239,6 +285,8 @@ async function busy(btn, fn) {
   btn.disabled = true;
   try { await fn(); } finally { btn.disabled = false; }
 }
+
+$("tokenChips").innerHTML = WORDS.map((w, i) => "<span><b>" + i + "</b>" + w + "</span>").join("");
 
 $("encBtn").addEventListener("click", () => busy($("encBtn"), async () => {
   const plain = $("plain").value;
